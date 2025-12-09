@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
@@ -23,6 +23,11 @@ export default function LoginPage() {
   const [useOtp, setUseOtp] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
   const [otpTimer, setOtpTimer] = useState(0);
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpSuccess, setOtpSuccess] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (otpTimer <= 0) return;
@@ -84,6 +89,8 @@ export default function LoginPage() {
                   className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
                   placeholder="you@example.com"
                   required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
               <div className="flex items-center gap-2 text-sm text-gray-600">
@@ -134,24 +141,58 @@ export default function LoginPage() {
                     className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
                     placeholder="Enter OTP"
                     required
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   />
                 <p className="text-xs text-gray-500 mt-1">
                   {otpSent
                     ? `OTP sent. Expires in 5 minutes. ${otpTimer > 0 ? `Resend in ${otpTimer}s` : 'You can resend now.'}`
                     : 'Expires in 5 minutes. Max attempts: 3. Resend after 30s.'}
                 </p>
+                {otpSuccess && <p className="text-xs text-green-600 mt-1">{otpSuccess}</p>}
+                {otpError && <p className="text-xs text-red-600 mt-1">{otpError}</p>}
                 </div>
                 <button
                   type="button"
-                onClick={() => {
-                  setOtpSent(true);
-                  setOtpTimer(30);
+                onClick={async () => {
+                  if (!email || !email.includes('@')) {
+                    setOtpError('Please enter a valid email address first');
+                    return;
+                  }
+                  
+                  setLoading(true);
+                  setOtpError(null);
+                  setOtpSuccess(null);
+                  
+                  try {
+                    const response = await fetch('/api/auth/otp/send', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ email, purpose: 'login' }),
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (!response.ok) {
+                      setOtpError(data.error || 'Failed to send OTP');
+                      setLoading(false);
+                      return;
+                    }
+                    
+                    setOtpSent(true);
+                    setOtpTimer(30);
+                    setOtpSuccess(data.message || 'OTP sent successfully!');
+                    setLoading(false);
+                  } catch (error) {
+                    setOtpError('Network error. Please try again.');
+                    setLoading(false);
+                  }
                 }}
-                disabled={otpTimer > 0}
-                className={`btn-secondary w-full flex items-center justify-center gap-2 ${otpTimer > 0 ? 'opacity-60 cursor-not-allowed' : ''}`}
+                disabled={otpTimer > 0 || loading}
+                className={`btn-secondary w-full flex items-center justify-center gap-2 ${otpTimer > 0 || loading ? 'opacity-60 cursor-not-allowed' : ''}`}
                 >
                   <Mail className="w-4 h-4" />
-                {otpTimer > 0 ? `Resend in ${otpTimer}s` : 'Get OTP'}
+                {loading ? 'Sending...' : otpTimer > 0 ? `Resend in ${otpTimer}s` : 'Get OTP'}
                 </button>
               </div>
             )}

@@ -22,6 +22,10 @@ export default function SignupPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpTimer, setOtpTimer] = useState(0);
   const [fileName, setFileName] = useState<string | null>(null);
+  const [formData, setFormData] = useState<Record<string, string>>({});
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpSuccess, setOtpSuccess] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (otpTimer <= 0) return;
@@ -131,6 +135,8 @@ export default function SignupPage() {
                   <select
                     className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
                     required={field.required}
+                    value={formData[field.label] || ''}
+                    onChange={(e) => setFormData({ ...formData, [field.label]: e.target.value })}
                   >
                     <option value="">Select</option>
                     {field.select.map((opt) => (
@@ -145,6 +151,8 @@ export default function SignupPage() {
                     rows={3}
                     placeholder={field.placeholder}
                     required={field.required}
+                    value={formData[field.label] || ''}
+                    onChange={(e) => setFormData({ ...formData, [field.label]: e.target.value })}
                   />
                 ) : (
                   <input
@@ -152,6 +160,8 @@ export default function SignupPage() {
                     className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
                     placeholder={field.placeholder || field.label}
                     required={field.required}
+                    value={formData[field.label] || ''}
+                    onChange={(e) => setFormData({ ...formData, [field.label]: e.target.value })}
                   />
                 )}
               </div>
@@ -196,24 +206,59 @@ export default function SignupPage() {
                   className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
                   placeholder="Enter OTP"
                   required
+                  value={formData['OTP'] || ''}
+                  onChange={(e) => setFormData({ ...formData, OTP: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                 />
                 <p className="text-xs text-gray-500 mt-1">
                   {otpSent
                     ? `OTP sent to email. Expires in 5 minutes. ${otpTimer > 0 ? `Resend in ${otpTimer}s` : 'You can resend now.'}`
                     : 'Expires in 5 minutes. Max attempts: 3. Resend after 30s.'}
                 </p>
+                {otpSuccess && <p className="text-xs text-green-600 mt-1">{otpSuccess}</p>}
+                {otpError && <p className="text-xs text-red-600 mt-1">{otpError}</p>}
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setOtpSent(true);
-                  setOtpTimer(30);
+                onClick={async () => {
+                  const email = formData['Email ID'] || formData['Official Email ID'] || formData['Email'];
+                  if (!email || !email.includes('@')) {
+                    setOtpError('Please enter a valid email address first');
+                    return;
+                  }
+                  
+                  setLoading(true);
+                  setOtpError(null);
+                  setOtpSuccess(null);
+                  
+                  try {
+                    const response = await fetch('/api/auth/otp/send', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ email, purpose: 'signup' }),
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (!response.ok) {
+                      setOtpError(data.error || 'Failed to send OTP');
+                      setLoading(false);
+                      return;
+                    }
+                    
+                    setOtpSent(true);
+                    setOtpTimer(30);
+                    setOtpSuccess(data.message || 'OTP sent successfully!');
+                    setLoading(false);
+                  } catch (error) {
+                    setOtpError('Network error. Please try again.');
+                    setLoading(false);
+                  }
                 }}
-                disabled={otpTimer > 0}
-                className={`btn-secondary w-full flex items-center justify-center gap-2 ${otpTimer > 0 ? 'opacity-60 cursor-not-allowed' : ''}`}
+                disabled={otpTimer > 0 || loading}
+                className={`btn-secondary w-full flex items-center justify-center gap-2 ${otpTimer > 0 || loading ? 'opacity-60 cursor-not-allowed' : ''}`}
               >
                 <Mail className="w-4 h-4" />
-                {otpTimer > 0 ? `Resend in ${otpTimer}s` : 'Get OTP'}
+                {loading ? 'Sending...' : otpTimer > 0 ? `Resend in ${otpTimer}s` : 'Get OTP'}
               </button>
             </div>
           </div>

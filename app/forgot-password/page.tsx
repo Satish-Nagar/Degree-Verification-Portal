@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
@@ -11,6 +11,18 @@ type Step = 'email' | 'otp' | 'reset' | 'success';
 export default function ForgotPasswordPage() {
   const [step, setStep] = useState<Step>('email');
   const [otpSent, setOtpSent] = useState(false);
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpTimer, setOtpTimer] = useState(0);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpSuccess, setOtpSuccess] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (otpTimer <= 0) return;
+    const t = setInterval(() => setOtpTimer((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [otpTimer]);
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -39,16 +51,52 @@ export default function ForgotPasswordPage() {
                 className="w-full rounded-lg border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
                 placeholder="you@example.com"
                 required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
+              {otpError && <p className="text-xs text-red-600">{otpError}</p>}
+              {otpSuccess && <p className="text-xs text-green-600">{otpSuccess}</p>}
               <button
                 className="btn-primary w-full flex items-center justify-center gap-2"
-                onClick={() => {
-                  setOtpSent(true);
-                  setStep('otp');
+                onClick={async () => {
+                  if (!email || !email.includes('@')) {
+                    setOtpError('Please enter a valid email address');
+                    return;
+                  }
+                  
+                  setLoading(true);
+                  setOtpError(null);
+                  setOtpSuccess(null);
+                  
+                  try {
+                    const response = await fetch('/api/auth/otp/send', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ email, purpose: 'password-reset' }),
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (!response.ok) {
+                      setOtpError(data.error || 'Failed to send OTP');
+                      setLoading(false);
+                      return;
+                    }
+                    
+                    setOtpSent(true);
+                    setOtpTimer(30);
+                    setOtpSuccess(data.message || 'OTP sent successfully!');
+                    setStep('otp');
+                    setLoading(false);
+                  } catch (error) {
+                    setOtpError('Network error. Please try again.');
+                    setLoading(false);
+                  }
                 }}
+                disabled={loading}
               >
                 <Mail className="w-4 h-4" />
-                Send OTP
+                {loading ? 'Sending...' : 'Send OTP'}
               </button>
               <p className="text-xs text-gray-500">We will email a 6-digit OTP. Expires in 5 minutes. Max attempts: 3.</p>
             </div>
