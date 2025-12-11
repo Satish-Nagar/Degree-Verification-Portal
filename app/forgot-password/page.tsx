@@ -113,15 +113,87 @@ export default function ForgotPasswordPage() {
                 className="w-full rounded-lg border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary-500 tracking-widest text-center"
                 placeholder="000000"
                 required
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
               />
               <div className="flex items-center justify-between text-xs text-gray-500">
                 <span>Expiry: 5 minutes</span>
                 <span>Max attempts: 3</span>
               </div>
+              {otpError && <p className="text-xs text-red-600">{otpError}</p>}
+              {otpSuccess && <p className="text-xs text-green-600">{otpSuccess}</p>}
               <div className="flex gap-3">
-                <button className="btn-secondary w-full">Resend OTP</button>
-                <button className="btn-primary w-full" onClick={() => setStep('reset')}>
-                  Verify & Continue
+                <button 
+                  className={`btn-secondary w-full ${otpTimer > 0 || loading ? 'opacity-60 cursor-not-allowed' : ''}`}
+                  disabled={otpTimer > 0 || loading}
+                  onClick={async () => {
+                    setLoading(true);
+                    setOtpError(null);
+                    setOtpSuccess(null);
+                    
+                    try {
+                      const response = await fetch('/api/auth/otp/send', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email, purpose: 'password-reset' }),
+                      });
+                      
+                      const data = await response.json();
+                      
+                      if (!response.ok) {
+                        setOtpError(data.error || 'Failed to send OTP');
+                        setLoading(false);
+                        return;
+                      }
+                      
+                      setOtpTimer(30);
+                      setOtpSuccess(data.message || 'OTP resent successfully!');
+                      setLoading(false);
+                    } catch (error) {
+                      setOtpError('Network error. Please try again.');
+                      setLoading(false);
+                    }
+                  }}
+                >
+                  {loading ? 'Sending...' : otpTimer > 0 ? `Resend in ${otpTimer}s` : 'Resend OTP'}
+                </button>
+                <button 
+                  className="btn-primary w-full" 
+                  onClick={async () => {
+                    if (!otp || otp.length !== 6) {
+                      setOtpError('Please enter a valid 6-digit OTP');
+                      return;
+                    }
+                    
+                    setLoading(true);
+                    setOtpError(null);
+                    
+                    try {
+                      const response = await fetch('/api/auth/otp/verify', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email, otp, purpose: 'password-reset' }),
+                      });
+                      
+                      const data = await response.json();
+                      
+                      if (!response.ok) {
+                        setOtpError(data.error || 'Invalid OTP');
+                        setLoading(false);
+                        return;
+                      }
+                      
+                      setOtpSuccess('OTP verified successfully!');
+                      setStep('reset');
+                      setLoading(false);
+                    } catch (error) {
+                      setOtpError('Network error. Please try again.');
+                      setLoading(false);
+                    }
+                  }}
+                  disabled={loading}
+                >
+                  {loading ? 'Verifying...' : 'Verify & Continue'}
                 </button>
               </div>
             </div>
